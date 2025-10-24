@@ -1,0 +1,48 @@
+import tweepy
+import os
+import time
+from openai import OpenAI
+from dotenv import load_dotenv
+
+load_dotenv()
+
+# Twitter authentication
+client_twitter = tweepy.Client(
+    bearer_token=os.getenv("TWITTER_BEARER_TOKEN"),
+    consumer_key=os.getenv("TWITTER_API_KEY"),
+    consumer_secret=os.getenv("TWITTER_API_SECRET"),
+    access_token=os.getenv("TWITTER_ACCESS_TOKEN"),
+    access_token_secret=os.getenv("TWITTER_ACCESS_SECRET"),
+)
+
+client_ai = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+
+# Generate AI reply
+def generate_reply(tweet_text):
+    prompt = f"Write a smart, funny, and relevant reply to this tweet: '{tweet_text}'"
+    response = client_ai.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=[{"role": "user", "content": prompt}],
+        max_tokens=80
+    )
+    return response.choices[0].message.content.strip()
+
+# Fetch recent mentions and reply
+def respond_to_mentions():
+    mentions = client_twitter.get_users_mentions(id="TWITTER_USER_ID", max_results=5)
+    if mentions.data:
+        for mention in mentions.data:
+            text = mention.text
+            tweet_id = mention.id
+            print("Replying to:", text)
+            reply = generate_reply(text)
+            client_twitter.create_tweet(
+                text=reply,
+                in_reply_to_tweet_id=tweet_id
+            )
+            time.sleep(5)  # Avoid rate limit
+
+# Run periodically
+while True:
+    respond_to_mentions()
+    time.sleep(60 * 5)  # every 5 minutes
